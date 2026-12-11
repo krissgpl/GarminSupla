@@ -43,6 +43,13 @@ class WatchItem(BaseModel):
 
 
 class SuplaSettings(BaseModel):
+    authorization_revision: int = Field(
+        default=0, ge=0
+    )
+    token_revision: int = Field(
+        default=0, ge=0
+    )
+
     server: str = "https://supla.krissg.ovh"
 
     client_id: str | None = None

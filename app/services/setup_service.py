@@ -37,20 +37,23 @@ class SetupService:
     def save_server(self, form: SetupForm) -> Settings:
         """Save the SUPLA server address."""
 
-        settings = self._store.load()
+        with self._store.oauth_lock():
 
-        new_server = str(form.server).rstrip("/")
+            settings = self._store.load()
 
-        if settings.supla.server != new_server:
-            settings.supla.server = new_server
-            settings.supla.access_token = None
-            settings.supla.refresh_token = None
-        else:
-            settings.supla.server = new_server
+            new_server = str(form.server).rstrip("/")
 
-        self._store.save(settings)
+            if settings.supla.server != new_server:
+                settings.supla.server = new_server
+                settings.supla.access_token = None
+                settings.supla.refresh_token = None
+                settings.supla.authorization_revision += 1
+            else:
+                settings.supla.server = new_server
 
-        return settings
+            self._store.save(settings)
+
+            return settings
 
     def save_oauth_credentials(
         self,
@@ -60,46 +63,49 @@ class SetupService:
     ) -> Settings:
         """Save SUPLA OAuth credentials safely."""
 
-        client_id = client_id.strip()
-        client_secret = client_secret.strip()
+        with self._store.oauth_lock():
 
-        if not client_id or not client_secret:
-            raise ValueError(
-                "Both SUPLA OAuth credentials are required."
+            client_id = client_id.strip()
+            client_secret = client_secret.strip()
+
+            if not client_id or not client_secret:
+                raise ValueError(
+                    "Both SUPLA OAuth credentials are required."
+                )
+
+            settings = self._store.load()
+
+            existing_id = settings.supla.client_id
+            existing_secret = settings.supla.client_secret
+
+            if bool(existing_id) != bool(existing_secret):
+                raise ValueError(
+                    "Existing SUPLA OAuth credentials are incomplete."
+                )
+
+            old_client_id = (
+                existing_id or app_settings.supla_client_id
+            )
+            old_client_secret = (
+                existing_secret or app_settings.supla_client_secret
             )
 
-        settings = self._store.load()
-
-        existing_id = settings.supla.client_id
-        existing_secret = settings.supla.client_secret
-
-        if bool(existing_id) != bool(existing_secret):
-            raise ValueError(
-                "Existing SUPLA OAuth credentials are incomplete."
+            credentials_changed = (
+                client_id != old_client_id
+                or client_secret != old_client_secret
             )
 
-        old_client_id = (
-            existing_id or app_settings.supla_client_id
-        )
-        old_client_secret = (
-            existing_secret or app_settings.supla_client_secret
-        )
+            settings.supla.client_id = client_id
+            settings.supla.client_secret = client_secret
 
-        credentials_changed = (
-            client_id != old_client_id
-            or client_secret != old_client_secret
-        )
+            if credentials_changed:
+                settings.supla.access_token = None
+                settings.supla.refresh_token = None
+                settings.supla.authorization_revision += 1
 
-        settings.supla.client_id = client_id
-        settings.supla.client_secret = client_secret
+            self._store.save(settings)
 
-        if credentials_changed:
-            settings.supla.access_token = None
-            settings.supla.refresh_token = None
-
-        self._store.save(settings)
-
-        return settings
+            return settings
 
     def save_setup(
         self,
@@ -111,104 +117,107 @@ class SetupService:
     ) -> Settings:
         """Atomically save SUPLA OAuth configuration."""
 
-        client_id = client_id.strip()
-        client_secret = client_secret.strip()
+        with self._store.oauth_lock():
 
-        if not client_id:
-            raise ValueError(
-                "SUPLA Client ID is required."
-            )
+            client_id = client_id.strip()
+            client_secret = client_secret.strip()
 
-        settings = self._store.load()
-
-        stored_id = settings.supla.client_id
-        stored_secret = settings.supla.client_secret
-
-        complete_stored_pair = (
-            bool(stored_id) == bool(stored_secret)
-        )
-
-        if complete_stored_pair:
-            previous_id = (
-                stored_id or app_settings.supla_client_id
-            )
-            previous_secret = (
-                stored_secret or app_settings.supla_client_secret
-            )
-        else:
-            previous_id = stored_id
-            previous_secret = stored_secret
-
-        if not client_secret:
-            if (
-                not complete_stored_pair
-                or not previous_secret
-                or client_id != previous_id
-            ):
+            if not client_id:
                 raise ValueError(
-                    "SUPLA Client Secret is required "
-                    "when changing Client ID."
+                    "SUPLA Client ID is required."
                 )
 
-            client_secret = previous_secret
+            settings = self._store.load()
 
-        # Resolve the callback currently used by OAuth.
-        previous_redirect_uri = (
-            str(settings.supla.redirect_uri)
-            if settings.supla.redirect_uri is not None
-            else app_settings.supla_redirect_uri
-        )
+            stored_id = settings.supla.client_id
+            stored_secret = settings.supla.client_secret
 
-        # None means the caller did not provide a new
-        # callback. This preserves existing integrations.
-        new_redirect_uri = settings.supla.redirect_uri
-
-        if redirect_uri is not None:
-            validated = SuplaSettings.model_validate(
-                {
-                    "redirect_uri": redirect_uri.strip(),
-                }
+            complete_stored_pair = (
+                bool(stored_id) == bool(stored_secret)
             )
 
-            if validated.redirect_uri is None:
+            if complete_stored_pair:
+                previous_id = (
+                    stored_id or app_settings.supla_client_id
+                )
+                previous_secret = (
+                    stored_secret or app_settings.supla_client_secret
+                )
+            else:
+                previous_id = stored_id
+                previous_secret = stored_secret
+
+            if not client_secret:
+                if (
+                    not complete_stored_pair
+                    or not previous_secret
+                    or client_id != previous_id
+                ):
+                    raise ValueError(
+                        "SUPLA Client Secret is required "
+                        "when changing Client ID."
+                    )
+
+                client_secret = previous_secret
+
+            # Resolve the callback currently used by OAuth.
+            previous_redirect_uri = (
+                str(settings.supla.redirect_uri)
+                if settings.supla.redirect_uri is not None
+                else app_settings.supla_redirect_uri
+            )
+
+            # None means the caller did not provide a new
+            # callback. This preserves existing integrations.
+            new_redirect_uri = settings.supla.redirect_uri
+
+            if redirect_uri is not None:
+                validated = SuplaSettings.model_validate(
+                    {
+                        "redirect_uri": redirect_uri.strip(),
+                    }
+                )
+
+                if validated.redirect_uri is None:
+                    raise ValueError(
+                        "SUPLA OAuth redirect URI is required."
+                    )
+
+                new_redirect_uri = validated.redirect_uri
+
+            effective_redirect_uri = (
+                str(new_redirect_uri)
+                if new_redirect_uri is not None
+                else app_settings.supla_redirect_uri
+            )
+
+            if not effective_redirect_uri:
                 raise ValueError(
                     "SUPLA OAuth redirect URI is required."
                 )
 
-            new_redirect_uri = validated.redirect_uri
+            new_server = str(form.server).rstrip("/")
 
-        effective_redirect_uri = (
-            str(new_redirect_uri)
-            if new_redirect_uri is not None
-            else app_settings.supla_redirect_uri
-        )
-
-        if not effective_redirect_uri:
-            raise ValueError(
-                "SUPLA OAuth redirect URI is required."
+            configuration_changed = (
+                settings.supla.server != new_server
+                or client_id != previous_id
+                or client_secret != previous_secret
+                or effective_redirect_uri != previous_redirect_uri
             )
 
-        new_server = str(form.server).rstrip("/")
+            settings.supla.server = new_server
+            settings.supla.client_id = client_id
+            settings.supla.client_secret = client_secret
+            settings.supla.redirect_uri = new_redirect_uri
 
-        configuration_changed = (
-            settings.supla.server != new_server
-            or client_id != previous_id
-            or client_secret != previous_secret
-            or effective_redirect_uri != previous_redirect_uri
-        )
+            if configuration_changed:
+                settings.supla.access_token = None
+                settings.supla.refresh_token = None
+                settings.supla.authorization_revision += 1
 
-        settings.supla.server = new_server
-        settings.supla.client_id = client_id
-        settings.supla.client_secret = client_secret
-        settings.supla.redirect_uri = new_redirect_uri
+            self._store.save(settings)
 
-        if configuration_changed:
-            settings.supla.access_token = None
-            settings.supla.refresh_token = None
-
-        self._store.save(settings)
-
-        return settings
+            return settings
 
     def load_settings(self) -> Settings:
         """Load current application settings."""

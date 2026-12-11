@@ -128,7 +128,8 @@ def get_watch_config(
     ]
 
     statuses = watch_config_service.get_item_statuses(
-        enabled_items
+        enabled_items,
+        authorization=settings,
     )
 
     items = []
