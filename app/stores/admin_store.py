@@ -1,7 +1,7 @@
 from contextlib import contextmanager
 from json import JSONDecodeError
 from pathlib import Path
-from threading import Lock
+from threading import Lock, local
 from typing import Iterator
 
 import fcntl
@@ -9,6 +9,7 @@ import hmac
 import json
 import logging
 import os
+import stat
 
 from pydantic import ValidationError
 
@@ -23,21 +24,191 @@ DEFAULT_ADMIN_PATH = "data/admin.json"
 class AdminStore:
     """Persistent administrator account storage."""
 
-    def __init__(
-        self,
-        path: str = DEFAULT_ADMIN_PATH,
-    ):
-        self.path = Path(path)
+    def __init__(self, path: str | None = None):
+        selected = os.environ.get("ADMIN_DATA_PATH")
+        role = os.environ.get("GARMIN_SUPLA_SERVICE_ROLE")
+        if role not in (None, "admin"):
+            raise RuntimeError("Administrator storage disabled for service role.")
+        if role == "admin" and selected is None:
+            raise RuntimeError("Administrator storage selector required for admin role.")
+        self._isolated = selected is not None
         self._lock = Lock()
+        self._private_local = local()
+
+        if selected is None:
+            self.path = Path(DEFAULT_ADMIN_PATH if path is None else path)
+            return
+
+        candidate = Path(selected)
+        if (
+            not selected
+            or candidate.anchor != "/"
+            or not candidate.is_absolute()
+            or str(candidate) != selected
+            or ".." in candidate.parts
+            or candidate.name != "admin.json"
+            or candidate.parent == Path("/")
+        ):
+            raise ValueError("Invalid administrator storage path.")
+        if path is not None and Path(path) != candidate:
+            raise ValueError("Conflicting administrator storage path.")
+        for shared in (Path("/app/data"), Path.cwd().resolve() / "data"):
+            if candidate == shared or shared in candidate.parents:
+                raise ValueError("Private administrator storage cannot be shared.")
+        self.path = candidate
+
+    @contextmanager
+    def _private_directory(self):
+        """Use a real, owner-only directory; never create it implicitly."""
+        active = getattr(self._private_local, "directory", None)
+        if active is not None:
+            yield active
+            return
+        flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+        fd = os.open("/", flags)
+        try:
+            for part in self.path.parent.parts[1:]:
+                child = os.open(part, flags, dir_fd=fd)
+                os.close(fd)
+                fd = child
+            info = os.fstat(fd)
+            if (
+                info.st_uid != os.geteuid()
+                or info.st_gid != os.getegid()
+                or stat.S_IMODE(info.st_mode) != 0o700
+            ):
+                raise ValueError("Unsafe administrator storage directory.")
+            yield fd
+        finally:
+            os.close(fd)
+
+    @staticmethod
+    def _check_private_file(info):
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_nlink != 1
+            or info.st_uid != os.geteuid()
+            or info.st_gid != os.getegid()
+            or stat.S_IMODE(info.st_mode) != 0o600
+        ):
+            raise ValueError("Unsafe administrator storage file.")
+
+    @classmethod
+    def _check_private_name(cls, directory, name, fd):
+        opened = os.fstat(fd)
+        current = os.stat(name, dir_fd=directory, follow_symlinks=False)
+        cls._check_private_file(opened)
+        cls._check_private_file(current)
+        if (opened.st_dev, opened.st_ino) != (current.st_dev, current.st_ino):
+            raise ValueError("Administrator storage file changed.")
+
+    @classmethod
+    @contextmanager
+    def _private_file(cls, directory, name, flags):
+        fd = os.open(
+            name, flags | os.O_NOFOLLOW | os.O_NONBLOCK,
+            0o600, dir_fd=directory,
+        )
+        try:
+            cls._check_private_name(directory, name, fd)
+            yield fd
+        finally:
+            os.close(fd)
 
     def exists(self) -> bool:
         """Return True if an administrator exists."""
+        if not self._isolated:
+            return self.path.exists()
+        with self._private_access() as directory:
+            try:
+                with self._private_file(directory, self.path.name, os.O_RDONLY):
+                    return True
+            except FileNotFoundError:
+                return False
 
-        return self.path.exists()
+    def create(self, admin: AdminAccount) -> None:
+        """Explicit, serialized initialization; never overwrite existing data."""
+        with self._exclusive_lock():
+            if self.exists():
+                raise FileExistsError("Administrator account already exists.")
+            self._private_local.creating = True
+            try:
+                self._write_unlocked(admin)
+            finally:
+                del self._private_local.creating
+
+    @contextmanager
+    def _private_access(self):
+        active = getattr(self._private_local, "directory", None)
+        if active is not None:
+            yield active
+        else:
+            with self._private_lock():
+                yield self._private_local.directory
+
+    @contextmanager
+    def _private_lock(self):
+        with self._lock, self._private_directory() as directory:
+            name = self.path.name + ".lock"
+            with self._private_file(directory, name, os.O_CREAT | os.O_RDWR) as fd:
+                fcntl.flock(fd, fcntl.LOCK_EX)
+                try:
+                    self._check_private_name(directory, name, fd)
+                    self._private_local.directory = directory
+                    try:
+                        yield
+                    finally:
+                        del self._private_local.directory
+                finally:
+                    fcntl.flock(fd, fcntl.LOCK_UN)
+
+    def _write_private(self, admin: AdminAccount) -> None:
+        with self._private_directory() as directory:
+            name = self.path.name
+            tmp = self.path.with_suffix(".tmp").name
+            # Refuse stale or substituted temporary files; no truncation.
+            with self._private_file(
+                directory, tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL
+            ) as fd:
+                with os.fdopen(os.dup(fd), "w", encoding="utf-8") as file:
+                    json.dump(admin.model_dump(mode="json"), file,
+                              indent=4, ensure_ascii=False)
+                    file.flush()
+                    os.fsync(file.fileno())
+                self._check_private_name(directory, tmp, fd)
+                # The destination may be absent only during explicit create().
+                try:
+                    existing = os.stat(name, dir_fd=directory, follow_symlinks=False)
+                except FileNotFoundError:
+                    if not getattr(self._private_local, "creating", False):
+                        raise
+                else:
+                    self._check_private_file(existing)
+                    if getattr(self._private_local, "creating", False):
+                        raise FileExistsError("Administrator account already exists.")
+                os.replace(tmp, name, src_dir_fd=directory, dst_dir_fd=directory)
+                os.fsync(directory)
+
+    def _load_private(self) -> AdminAccount:
+        with self._private_access() as directory:
+            with self._private_file(directory, self.path.name, os.O_RDONLY) as fd:
+                try:
+                    with os.fdopen(os.dup(fd), "r", encoding="utf-8") as file:
+                        data = json.load(file)
+                    if not isinstance(data, dict) or set(AdminAccount.model_fields) - set(data):
+                        raise ValueError("Invalid administrator configuration.")
+                    return AdminAccount.model_validate(data)
+                except (JSONDecodeError, ValidationError, UnicodeError):
+                    raise ValueError("Invalid administrator configuration.") from None
 
     @contextmanager
     def _exclusive_lock(self) -> Iterator[None]:
         """Lock storage across threads and Linux processes."""
+
+        if self._isolated:
+            with self._private_lock():
+                yield
+            return
 
         with self._lock:
             self.path.parent.mkdir(
@@ -75,6 +246,10 @@ class AdminStore:
         admin: AdminAccount,
     ) -> None:
         """Atomically replace administrator data."""
+
+        if self._isolated:
+            self._write_private(admin)
+            return
 
         tmp_path = self.path.with_suffix(
             ".tmp"
@@ -537,6 +712,9 @@ class AdminStore:
 
     def load(self) -> AdminAccount | None:
         """Load administrator account."""
+
+        if self._isolated:
+            return self._load_private()
 
         if not self.exists():
             return None

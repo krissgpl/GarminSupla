@@ -145,18 +145,29 @@ def _archive_record(path: Path) -> dict:
         return {"name": path.name, "size": size, "sha256": digest.hexdigest()}
 
 
+from scripts.check_backup import external_sources, check_external_destination, validate
+
+
 def create_backup_set(
     root: Path,
     cert_dir: Path,
     project: str,
     image: str,
     output_dir: Path,
+    *,
+    admin_dir=None,
+    watch_env=None,
 ) -> tuple[int, int]:
     """Create separate file/volume archives then verify and publish their manifest."""
     root, cert_dir, output_dir = map(Path, (root, cert_dir, output_dir))
     if not root.is_absolute() or not cert_dir.is_absolute():
         raise ValueError("Installation and TLS paths must be absolute")
 
+    external = external_sources(root, cert_dir, admin_dir, watch_env)
+    options = dict(admin_dir=admin_dir, watch_env=watch_env) if external else {}
+    check_external_destination(output_dir, external)
+    if external and validate(root, cert_dir, **options):
+        raise ValueError("Isolated backup preflight failed")
     _check_new_directory(root, cert_dir, output_dir)
 
     if not image or image.startswith("-"):
@@ -177,7 +188,7 @@ def create_backup_set(
     temporary = output_dir / ".backup-set.json.partial"
 
     try:
-        create_backup(root, cert_dir, files)
+        create_backup(root, cert_dir, files, **options)
         _check_identity(output_dir, directory_info)
         create_caddy_volume_backup(project, image, root, cert_dir, volumes)
         _check_identity(output_dir, directory_info)
@@ -243,6 +254,8 @@ def main() -> int:
     parser.add_argument("--image", required=True)
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("--confirm-stopped", action="store_true")
+    parser.add_argument("--admin-dir", type=Path)
+    parser.add_argument("--watch-env", type=Path)
     args = parser.parse_args()
 
     if not args.confirm_stopped:
@@ -251,7 +264,8 @@ def main() -> int:
 
     try:
         count_files, count_volumes = create_backup_set(
-            args.root, args.cert_dir, args.project, args.image, args.output_dir
+            args.root, args.cert_dir, args.project, args.image, args.output_dir,
+            admin_dir=args.admin_dir, watch_env=args.watch_env,
         )
     except (OSError, ValueError, RuntimeError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

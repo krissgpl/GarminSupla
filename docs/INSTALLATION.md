@@ -6,6 +6,8 @@ and Garmin Watch API.
 
 For detailed HTTPS configuration, see [Watch API HTTPS](WATCH_API_HTTPS.md).
 
+For the separate opt-in profile, see [Isolated deployment](ISOLATED-DEPLOYMENT.md). The legacy examples described below do not provide administrator mount isolation.
+
 ## 1. Requirements
 
 Prepare a Linux server with:
