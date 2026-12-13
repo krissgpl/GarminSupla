@@ -1,0 +1,65 @@
+{
+  "files": {
+    "bootstrap-icons/LICENSE": {
+      "sha256": "0fb3e11bd57e896c5a512afd64864d28a37de45d19835016c87ca1ad19ead969",
+      "size": 1093
+    },
+    "bootstrap-icons/bootstrap-icons.min.css": {
+      "sha256": "a5d6387a32ca3baec4d02336b5b3edab50c9dd518355576a011ea3dd9c1d884e",
+      "size": 87008
+    },
+    "bootstrap-icons/fonts/bootstrap-icons.woff": {
+      "sha256": "f55513b7b591cb84a3b87ff0e34ea24d4831d6fedc22e54b911ca64b5b544a15",
+      "size": 180288
+    },
+    "bootstrap-icons/fonts/bootstrap-icons.woff2": {
+      "sha256": "6c75710364a1ca5604267716f6d28997b26319fdb078cf11e0b42ab66ff2ea61",
+      "size": 134044
+    },
+    "bootstrap/LICENSE": {
+      "sha256": "4620c84ad5ce8602ff65640ed6b7c8b78ebb9e036584f0ebc1ccc88206a4bb51",
+      "size": 1093
+    },
+    "bootstrap/LICENSE-POPPER": {
+      "sha256": "bf67e2c9b7974543bb18ced3a0b37f53729aaff953b442dd89a3adaf90fd93e8",
+      "size": 1082
+    },
+    "bootstrap/bootstrap.bundle.min.js": {
+      "sha256": "35f4547d9364111aca4850347356bc5660a994f0d8b694d88f995098a7b547fa",
+      "size": 80821
+    },
+    "bootstrap/bootstrap.bundle.min.js.map": {
+      "sha256": "28c3f2d26809d4ff503455c392c5f61ef917dd221e3bf88cd9d38049f66bde85",
+      "size": 332190
+    },
+    "bootstrap/bootstrap.min.css": {
+      "sha256": "cd1826581e4f2b80af4f1e05897b316c7698441063cffaefbbdeec382ee4cd72",
+      "size": 232018
+    },
+    "bootstrap/bootstrap.min.css.map": {
+      "sha256": "e9aee45c230b90ebf082c3ef23d4a9840de50825588a5507a2a00135abb12c34",
+      "size": 589698
+    }
+  },
+  "packages": {
+    "@popperjs/core": {
+      "license": "MIT",
+      "repository": "https://github.com/floating-ui/floating-ui",
+      "upstream_commit": "92195083958c9496988ed4526b82b75b7256b5a4",
+      "version": "2.11.8"
+    },
+    "bootstrap": {
+      "license": "MIT",
+      "repository": "https://github.com/twbs/bootstrap",
+      "upstream_commit": "e0032ae6a5a628a51a8552091816cec09b6434df",
+      "version": "5.3.7"
+    },
+    "bootstrap-icons": {
+      "license": "MIT",
+      "repository": "https://github.com/twbs/icons",
+      "upstream_commit": "ce0e49dd063243118a115f17ad1fe1fe7576d552",
+      "version": "1.13.1"
+    }
+  },
+  "schema": 1
+}
