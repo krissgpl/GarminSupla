@@ -41,3 +41,6 @@ dist/
 admin-data/
 secrets/
 **/watch.env
+
+# Historical source archive (never include in image)
+GarminSupla.tar.gz
