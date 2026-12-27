@@ -9,10 +9,13 @@ import hashlib
 import json
 import logging
 import os
+import stat
+import time
 
 from pydantic import ValidationError
 
-from app.models.settings import Settings
+from app.models.settings import Settings, SuplaSettings
+from app.models.oauth import OAuthToken
 
 
 logger = logging.getLogger(__name__)
@@ -87,6 +90,107 @@ class SettingsStore:
                         lock_file.fileno(),
                         fcntl.LOCK_UN,
                     )
+
+
+    @contextmanager
+    def oauth_lock(self, timeout: float = 30.0):
+        """Serialize OAuth mutations across API processes."""
+
+        self.path.parent.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
+
+        path = Path(
+            str(self.path) + ".oauth-refresh.lock"
+        )
+
+        fd = os.open(
+            path,
+            os.O_CREAT |
+            os.O_RDWR |
+            os.O_NOFOLLOW,
+            0o600,
+        )
+
+        try:
+            info = os.fstat(fd)
+
+            if (
+                not stat.S_ISREG(info.st_mode)
+                or info.st_nlink != 1
+                or info.st_uid != os.getuid()
+                or info.st_gid != os.getgid()
+            ):
+                raise ValueError("Unsafe OAuth lock file.")
+
+            os.fchmod(fd, 0o600)
+
+            deadline = time.monotonic() + timeout
+
+            while True:
+                try:
+                    fcntl.flock(
+                        fd,
+                        fcntl.LOCK_EX | fcntl.LOCK_NB,
+                    )
+                    break
+
+                except BlockingIOError:
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError(
+                            "OAuth lock timeout."
+                        )
+
+                    time.sleep(0.02)
+
+            current = path.lstat()
+
+            if (
+                current.st_dev != info.st_dev
+                or current.st_ino != info.st_ino
+            ):
+                raise ValueError(
+                    "OAuth lock file changed."
+                )
+
+            yield
+
+        finally:
+            os.close(fd)
+
+    def persist_oauth_tokens(
+        self,
+        expected: SuplaSettings,
+        token: OAuthToken,
+        *,
+        reauthorize: bool = False,
+    ) -> None:
+        """Merge OAuth tokens into the latest configuration."""
+
+        if (
+            not token.access_token.strip()
+            or not token.refresh_token.strip()
+        ):
+            raise ValueError("Empty OAuth token.")
+
+        with self._exclusive_lock():
+            latest = self._read_unlocked()
+
+            if latest.supla != expected:
+                raise ValueError(
+                    "OAuth authorization changed."
+                )
+
+            latest.supla.access_token = token.access_token
+            latest.supla.refresh_token = token.refresh_token
+
+            latest.supla.token_revision += 1
+
+            if reauthorize:
+                latest.supla.authorization_revision += 1
+
+            self._write_unlocked(latest)
 
     def save(
         self,

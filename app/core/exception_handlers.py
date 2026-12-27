@@ -10,6 +10,14 @@ from app.exceptions import (
 )
 
 
+def _is_watch_request(request: Request) -> bool:
+    path = request.scope.get("path", "")
+    root = request.scope.get("root_path", "")
+    if root and path.startswith(root + "/"):
+        path = path[len(root):]
+    return path.startswith("/api/v1/watch/")
+
+
 def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(AdminAuthenticationRequired)
@@ -27,6 +35,15 @@ def register_exception_handlers(app: FastAPI) -> None:
         request: Request,
         exc: RefreshTokenError,
     ):
+        if _is_watch_request(request):
+            return JSONResponse(
+                status_code=503,
+                headers={"Cache-Control": "no-store"},
+                content={
+                    "error": "supla_oauth_expired",
+                    "message": "SUPLA authorization unavailable.",
+                },
+            )
         return JSONResponse(
             status_code=401,
             content={
@@ -43,6 +60,15 @@ def register_exception_handlers(app: FastAPI) -> None:
         request: Request,
         exc: UnauthorizedError,
     ):
+        if _is_watch_request(request):
+            return JSONResponse(
+                status_code=502,
+                headers={"Cache-Control": "no-store"},
+                content={
+                    "error": "supla_unauthorized",
+                    "message": "SUPLA rejected the request.",
+                },
+            )
         return JSONResponse(
             status_code=401,
             content={

@@ -1,3 +1,5 @@
+import mimetypes
+
 from fastapi import Depends, FastAPI
 from fastapi.staticfiles import StaticFiles
 from app.core.exception_handlers import register_exception_handlers
@@ -21,6 +23,9 @@ from app.routers.web import (
     oauth,
     setup as web_setup,
 )
+
+mimetypes.add_type("font/woff", ".woff", strict=True)
+mimetypes.add_type("font/woff2", ".woff2", strict=True)
 
 app = FastAPI(
     title=settings.app_name,

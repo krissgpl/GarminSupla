@@ -1,5 +1,5 @@
-from app.clients.supla_client import SuplaClient
 from app.exceptions import GateStateUnavailableError
+from app.models.settings import Settings
 from app.models.api.setup import SuplaAvailableItem
 from app.services.oauth_service import OAuthService
 from app.stores.settings_store import SettingsStore
@@ -8,34 +8,48 @@ from app.stores.settings_store import SettingsStore
 class SuplaService:
     def __init__(self) -> None:
         self._settings_store = SettingsStore()
-        self._oauth_service = OAuthService()
+        self._oauth_service = OAuthService(store=self._settings_store)
 
-    def _client(self) -> SuplaClient:
-        settings = self._settings_store.load()
 
-        return SuplaClient(
-            server=settings.supla.server,
+    def get_iodevices(
+        self,
+        *,
+        authorization: Settings | None = None,
+    ):
+        return self._oauth_service.execute_supla_operation(
+            "get_iodevices",
+            authorization=authorization,
         )
 
-    def get_iodevices(self):
-        return self._oauth_service.execute_with_token_refresh(
-            self._client().get_iodevices,
+    def get_channels(
+        self,
+        *,
+        authorization: Settings | None = None,
+    ):
+        return self._oauth_service.execute_supla_operation(
+            "get_channels",
+            authorization=authorization,
         )
 
-    def get_channels(self):
-        return self._oauth_service.execute_with_token_refresh(
-            self._client().get_channels,
-        )
-
-    def get_channels_with_state(self):
-        return self._oauth_service.execute_with_token_refresh(
-            self._client().get_channels,
+    def get_channels_with_state(
+        self,
+        *,
+        authorization: Settings | None = None,
+    ):
+        return self._oauth_service.execute_supla_operation(
+            "get_channels",
             "state,connected",
+            authorization=authorization,
         )
 
-    def get_scenes(self):
-        return self._oauth_service.execute_with_token_refresh(
-            self._client().get_scenes,
+    def get_scenes(
+        self,
+        *,
+        authorization: Settings | None = None,
+    ):
+        return self._oauth_service.execute_supla_operation(
+            "get_scenes",
+            authorization=authorization,
         )
 
     def get_available_watch_items(
@@ -47,9 +61,16 @@ class SuplaService:
         Data is fetched live from SUPLA on every call.
         """
 
-        channels = self.get_channels()
-        iodevices = self.get_iodevices()
-        scenes = self.get_scenes()
+        authorization = self._settings_store.load()
+        channels = self.get_channels(
+            authorization=authorization
+        )
+        iodevices = self.get_iodevices(
+            authorization=authorization
+        )
+        scenes = self.get_scenes(
+            authorization=authorization
+        )
 
         enabled_iodevice_ids = {
             device.get("id")
@@ -179,8 +200,18 @@ class SuplaService:
         self,
         channel_id: int,
         sensor_channel_id: int,
+        *,
+        authorization: Settings | None = None,
     ) -> str:
-        channels = self.get_channels_with_state()
+        if authorization is None:
+            authorization = self._settings_store.load()
+        channels = (
+            self._oauth_service.execute_supla_operation(
+                "get_channels",
+                "state,connected",
+                authorization=authorization,
+            )
+        )
 
         sensor = next(
             (
@@ -219,10 +250,11 @@ class SuplaService:
                 "Gate state is unavailable."
             )
 
-        self._oauth_service.execute_with_token_refresh(
-            self._client().execute_channel_action,
+        self._oauth_service.execute_supla_operation(
+            "execute_channel_action",
             channel_id,
             action,
+            authorization=authorization,
         )
 
         return action
@@ -230,17 +262,22 @@ class SuplaService:
     def toggle_channel(
         self,
         channel_id: int,
+        *,
+        authorization: Settings | None = None,
     ) -> None:
-        self._oauth_service.execute_with_token_refresh(
-            self._client().execute_channel_action,
+        self._oauth_service.execute_supla_operation(
+            "execute_channel_action",
             channel_id,
             "toggle",
+            authorization=authorization,
         )
 
     def execute_roller_shutter_action(
         self,
         channel_id: int,
         action: str,
+        *,
+        authorization: Settings | None = None,
     ) -> None:
         action_map = {
             "open": "reveal",
@@ -255,16 +292,19 @@ class SuplaService:
                 f"Unsupported roller shutter action: {action}"
             )
 
-        self._oauth_service.execute_with_token_refresh(
-            self._client().execute_channel_action,
+        self._oauth_service.execute_supla_operation(
+            "execute_channel_action",
             channel_id,
             supla_action,
+            authorization=authorization,
         )
 
     def execute_awning_action(
         self,
         channel_id: int,
         action: str,
+        *,
+        authorization: Settings | None = None,
     ) -> None:
         action_map = {
             "collapse": "reveal",
@@ -279,18 +319,22 @@ class SuplaService:
                 f"Unsupported awning action: {action}"
             )
 
-        self._oauth_service.execute_with_token_refresh(
-            self._client().execute_channel_action,
+        self._oauth_service.execute_supla_operation(
+            "execute_channel_action",
             channel_id,
             supla_action,
+            authorization=authorization,
         )
 
     def execute_scene(
         self,
         scene_id: int,
+        *,
+        authorization: Settings | None = None,
     ) -> None:
-        self._oauth_service.execute_with_token_refresh(
-            self._client().execute_scene_action,
+        self._oauth_service.execute_supla_operation(
+            "execute_scene_action",
             scene_id,
             "execute",
+            authorization=authorization,
         )

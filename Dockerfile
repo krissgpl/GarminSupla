@@ -6,7 +6,11 @@ COPY requirements.txt .
 
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY . .
+COPY ["app/", "/app/app/"]
+COPY ["scripts/", "/app/scripts/"]
+COPY ["static/", "/app/static/"]
+COPY ["templates/", "/app/templates/"]
+COPY ["connectiq/", "/app/connectiq/"]
 
 EXPOSE 8008
 

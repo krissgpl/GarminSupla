@@ -17,9 +17,17 @@ class WatchConfigService:
     def get_item_statuses(
         self,
         items: list[WatchItem],
+        *,
+        authorization: Settings | None = None,
     ) -> dict[str, tuple[bool, str]]:
-        channels = self._supla_service.get_channels_with_state()
-        scenes = self._supla_service.get_scenes()
+        if authorization is None:
+            authorization = self._settings_store.load()
+        channels = self._supla_service.get_channels_with_state(
+            authorization=authorization
+        )
+        scenes = self._supla_service.get_scenes(
+            authorization=authorization
+        )
 
         channels_by_id = {
             channel.get("id"): channel

@@ -40,7 +40,11 @@ def main() -> None:
         enabled=True,
     )
 
-    store.save(admin)
+    try:
+        store.create(admin)
+    except FileExistsError:
+        print("Administrator account already exists.")
+        raise SystemExit(1) from None
 
     print()
     print("Administrator account created successfully.")
