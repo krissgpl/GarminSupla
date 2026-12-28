@@ -14,6 +14,17 @@ GarminSupla is a bridge between Garmin Connect IQ devices and the SUPLA REST API
 
 🚧 In development
 
+The backend/dashboard version `0.6.0-beta.1` is a pending
+release candidate incorporating the audited 0.5.5 source.
+Connect IQ remains at `0.11.0`. The accepted DEV deployment
+and its historical tests are not a production release or proof
+that this combined candidate has passed fresh validation.
+
+Dashboard frontend libraries are served locally. Deployment-specific
+reverse-proxy, TLS, role isolation, resource-limit and backup/restore
+configuration must be reviewed independently before deployment.
+See the installation and HTTP security-header guides below.
+
 ## Requirements
 
 - Docker

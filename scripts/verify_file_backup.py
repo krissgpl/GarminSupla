@@ -26,6 +26,15 @@ REQUIRED = set(FILES) | {
     "certs/private.key",
 }
 
+# Stable archive paths, never host filesystem paths.
+V2_ONLY = {"admin-data/admin.json", "secrets/watch.env"}
+V1_ONLY = {"data/admin.json"}
+REQUIRED_V2 = (REQUIRED - V1_ONLY) | V2_ONLY
+REQUIRED_BY_FORMAT = {
+    "garminsupla-files/v1": REQUIRED,
+    "garminsupla-files/v2": REQUIRED_V2,
+}
+
 OPTIONAL = {
     "data/pairing.json",
 }
@@ -45,7 +54,7 @@ def allowed_name(name: str) -> bool:
     if not isinstance(name, str):
         return False
 
-    if name in REQUIRED | OPTIONAL:
+    if name in REQUIRED | REQUIRED_V2 | OPTIONAL:
         return True
 
     if not name.startswith(SECRETS_PREFIX):
@@ -197,10 +206,11 @@ def verify_archive(path: Path) -> int:
         )
 
     records = manifest.get("files")
+    version = manifest.get("format")
 
     if (
-        manifest.get("format")
-        != "garminsupla-files/v1"
+        not isinstance(version, str)
+        or version not in REQUIRED_BY_FORMAT
         or manifest.get(
             "complete_system_backup"
         ) is not False
@@ -213,7 +223,12 @@ def verify_archive(path: Path) -> int:
             "Invalid file backup manifest"
         )
 
-    if not REQUIRED.issubset(actual):
+    required = REQUIRED_BY_FORMAT[version]
+    forbidden = V2_ONLY if version == "garminsupla-files/v1" else V1_ONLY
+    if forbidden.intersection(actual):
+        raise ValueError("Mixed backup storage layouts")
+
+    if not required.issubset(actual):
         raise ValueError(
             "Required backup files are missing"
         )

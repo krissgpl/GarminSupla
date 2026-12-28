@@ -2,7 +2,7 @@ from app.models.api.watch import (
     WatchAction,
     WatchActionResponse,
 )
-from app.models.settings import WatchItem
+from app.models.settings import Settings, WatchItem
 from app.services.supla_service import SuplaService
 from app.stores.settings_store import SettingsStore
 
@@ -62,30 +62,35 @@ class WatchActionService:
             return self._execute_gate(
                 item,
                 action,
+                authorization=settings,
             )
 
         if item.type in ("light", "switch"):
             return self._execute_toggle_channel(
                 item,
                 action,
+                authorization=settings,
             )
 
         if item.type == "roller_shutter":
             return self._execute_roller_shutter(
                 item,
                 action,
+                authorization=settings,
             )
 
         if item.type == "awning":
             return self._execute_awning(
                 item,
                 action,
+                authorization=settings,
             )
 
         if item.type == "scene":
             return self._execute_scene(
                 item,
                 action,
+                authorization=settings,
             )
 
         return WatchActionResponse(
@@ -97,6 +102,8 @@ class WatchActionService:
         self,
         item: WatchItem,
         action: WatchAction,
+        *,
+        authorization: Settings,
     ) -> WatchActionResponse:
 
         if action != WatchAction.TOGGLE:
@@ -114,6 +121,7 @@ class WatchActionService:
         executed_action = self._supla_service.execute_gate_action(
             item.supla_id,
             item.sensor_channel_id,
+            authorization=authorization,
         )
 
         return WatchActionResponse(
@@ -126,6 +134,8 @@ class WatchActionService:
         self,
         item: WatchItem,
         action: WatchAction,
+        *,
+        authorization: Settings,
     ) -> WatchActionResponse:
 
         if action != WatchAction.TOGGLE:
@@ -136,6 +146,7 @@ class WatchActionService:
 
         self._supla_service.toggle_channel(
             item.supla_id,
+            authorization=authorization,
         )
 
         return WatchActionResponse(
@@ -148,6 +159,8 @@ class WatchActionService:
         self,
         item: WatchItem,
         action: WatchAction,
+        *,
+        authorization: Settings,
     ) -> WatchActionResponse:
 
         if action not in (
@@ -163,6 +176,7 @@ class WatchActionService:
         self._supla_service.execute_roller_shutter_action(
             item.supla_id,
             action.value,
+            authorization=authorization,
         )
 
         return WatchActionResponse(
@@ -178,6 +192,8 @@ class WatchActionService:
         self,
         item: WatchItem,
         action: WatchAction,
+        *,
+        authorization: Settings,
     ) -> WatchActionResponse:
 
         if action not in (
@@ -193,6 +209,7 @@ class WatchActionService:
         self._supla_service.execute_awning_action(
             item.supla_id,
             action.value,
+            authorization=authorization,
         )
 
         return WatchActionResponse(
@@ -208,6 +225,8 @@ class WatchActionService:
         self,
         item: WatchItem,
         action: WatchAction,
+        *,
+        authorization: Settings,
     ) -> WatchActionResponse:
 
         if action != WatchAction.TOGGLE:
@@ -218,6 +237,7 @@ class WatchActionService:
 
         self._supla_service.execute_scene(
             item.supla_id,
+            authorization=authorization,
         )
 
         return WatchActionResponse(

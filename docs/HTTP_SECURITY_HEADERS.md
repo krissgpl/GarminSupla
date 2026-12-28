@@ -14,14 +14,18 @@ dashboard. They are not automatically configured by GarminSupla
 and do not establish protection for other hosts, the direct
 upstream, or the separately deployed Watch API.
 
-The application running during the SECURITY-04 tests used
-backend/dashboard version 0.5.1. Version 0.6.0-beta.1 is
-a separate, pending test release.
+The original SECURITY-04 tests used backend/dashboard 0.5.1
+and a CDN-based frontend. The audited 0.5.3–0.5.5 source serves
+Bootstrap and Bootstrap Icons locally. The DEV proxy was tightened
+after vendoring, and the 0.5.5 runtime was subsequently accepted.
+Version 0.6.0-beta.1 is a separate, pending release candidate.
 
-## Active NPM Advanced configuration
+## DEV reference NPM Advanced configuration (local assets)
 
-The verified dashboard NPM proxy host uses these directives
-in its Advanced configuration:
+The following is the later, operator-verified DEV policy after
+removing the obsolete jsDelivr allowances. It is a reference,
+not an assertion that any other deployment already has these
+settings or that the pending beta has been deployed:
 
 ```nginx
 set_real_ip_from 127.0.0.1;
@@ -31,7 +35,7 @@ more_set_headers "Referrer-Policy: strict-origin-when-cross-origin";
 more_set_headers "X-Frame-Options: DENY";
 more_set_headers "Strict-Transport-Security: max-age=86400";
 
-more_set_headers "Content-Security-Policy: default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' https://cdn.jsdelivr.net; style-src-elem 'self' https://cdn.jsdelivr.net; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'self' https://cdn.jsdelivr.net; connect-src 'self'; form-action 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'";
+more_set_headers "Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; style-src-elem 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'";
 ```
 
 The directives use OpenResty's headers-more module, supported
@@ -55,26 +59,28 @@ boundary and forwarded-client-IP configuration.
 
 ## CSP design decisions
 
-- JavaScript is limited to the same origin and jsDelivr.
+- JavaScript is limited to the same origin.
   No JavaScript `unsafe-inline` or `unsafe-eval` is permitted.
-- CSS elements may load stylesheets from the same origin
-  and jsDelivr.
+- CSS elements may load stylesheets from the same origin.
+  Earlier jsDelivr allowances are no longer needed.
 - Inline style attributes remain permitted through
   `style-src-attr 'unsafe-inline'` for existing UI behavior.
   This is a deliberate exception and should be revisited
   if the application removes its inline style attributes.
 - Images may load from the same origin or `data:` URLs.
   The latter is required by the 2FA QR-code SVG implementation.
-- Bootstrap Icons fonts may load from jsDelivr.
+- Bootstrap Icons fonts and source maps are served locally;
+  WOFF/WOFF2 use their canonical MIME types.
 - `connect-src 'self'` limits application connections to
-  the dashboard origin; jsDelivr is not allowed here.
+  the dashboard origin. No external font or CDN allowance
+  is added to work around browser-profile-specific requests.
 - Form submissions and base URLs are restricted to the same
   origin; framing is prohibited.
 - No CSP reporting endpoint is configured.
 
 ## Verification record
 
-The following checks completed successfully:
+The following earlier test-deployment checks completed successfully:
 
 - SECURITY-04B: isolated OpenResty response-header tests.
 - SECURITY-04D: CSP Report-Only response checks.
@@ -93,9 +99,21 @@ The following checks completed successfully:
   in Edge DevTools, the UI continued working without CSP
   violations or JavaScript errors.
 
-Edge DevTools source maps are diagnostic resources.
-The blocked `.css.map` and `.js.map` requests did not
-require expanding `connect-src` to the CDN.
+The earlier Edge DevTools source-map warnings were diagnostic
+requests against CDN assets. They did not require expanding
+`connect-src`. The audit later vendored the exact source maps
+and font files alongside the frontend assets.
+
+After the CDN removal, the DEV operator reported all four
+follow-up checks passed: InPrivate login/dashboard, icons and
+interactive UI, hard reload without new CSP errors, and a
+response CSP without jsDelivr. A Google Fonts warning observed
+in one browser profile was absent in InPrivate; the initiator
+was not established and the source search found no direct
+Google Fonts references. No CSP exception was added.
+
+These are historical DEV results; verify the active policy and
+browser behavior again for the actual release candidate.
 
 Edge Tracking Prevention messages were separate from CSP.
 A mistyped `//setup` URL and a missing `/favicon.ico`
@@ -122,7 +140,11 @@ input validation, authorization or network isolation.
 
 If enforced CSP causes a functional regression:
 
-1. Open NPM and edit only the affected dashboard proxy host.
+1. With operator approval and a verified backup, open NPM and edit
+   only the affected dashboard proxy host. Prefer resolving the
+   specific regression without reducing enforcement; Report-Only
+   is a temporary, explicitly authorized rollback, not the
+   recommended steady state.
 2. Open **Advanced** and replace its content with the
    complete configuration below.
 3. Save and verify the resulting Nginx configuration.
@@ -139,7 +161,7 @@ more_set_headers "Referrer-Policy: strict-origin-when-cross-origin";
 more_set_headers "X-Frame-Options: DENY";
 more_set_headers "Strict-Transport-Security: max-age=86400";
 
-more_set_headers "Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' https://cdn.jsdelivr.net; style-src-elem 'self' https://cdn.jsdelivr.net; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'self' https://cdn.jsdelivr.net; connect-src 'self'; form-action 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'";
+more_set_headers "Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self'; style-src 'self'; style-src-elem 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'";
 ```
 
 Rollback retains the four other security headers and the
@@ -149,10 +171,8 @@ header from enforcement to observation.
 Changing CSP does not clear an HSTS policy already cached
 in a browser; the configured HSTS max-age is 86400 seconds.
 
-The verified pre-enforcement backup is stored outside Git
-on the private NPM container host under:
-
-`/root/garminsupla-security-04/04F2-pre-enforcement/`
+The verified pre-enforcement backup is retained outside Git
+in restricted operator-controlled storage.
 
 The backup includes confidential database contents.
 Never commit, publish or copy it to this documentation

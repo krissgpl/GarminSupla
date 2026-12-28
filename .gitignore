@@ -55,3 +55,8 @@ deploy/caddy/Caddyfile
 
 # Local Docker Compose deployment configuration
 docker-compose.yml
+
+# Isolated runtime data and secrets
+admin-data/
+secrets/
+watch.env

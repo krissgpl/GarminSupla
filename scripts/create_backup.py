@@ -18,7 +18,10 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-from scripts.check_backup import validate
+from scripts.check_backup import (
+    validate, external_sources, check_external_destination,
+    open_external, external_signature,
+)
 
 
 FILES = (
@@ -41,11 +44,14 @@ class HashingReader:
         return chunk
 
 
-def source_files(root, cert_dir):
+def source_files(root, cert_dir, *, admin_dir=None, watch_env=None):
+    external = external_sources(root, cert_dir, admin_dir, watch_env)
     files = [
         (root / name, name)
         for name in FILES
+        if not external or name != "data/admin.json"
     ]
+    files.extend((path, name) for name, path in external.items())
 
     files.extend([
         (
@@ -210,12 +216,16 @@ def create_backup(
     output,
     *,
     check_offline=True,
+    admin_dir=None,
+    watch_env=None,
 ):
     root = Path(root)
     cert_dir = Path(cert_dir)
     output = Path(output)
 
-    problems = validate(root, cert_dir)
+    external = external_sources(root, cert_dir, admin_dir, watch_env)
+    options = dict(admin_dir=admin_dir, watch_env=watch_env) if external else {}
+    problems = validate(root, cert_dir, **options)
 
     if problems:
         raise ValueError(
@@ -229,10 +239,12 @@ def create_backup(
         output,
     )
 
+    check_external_destination(output, external)
     if check_offline:
         check_services_stopped(root)
 
-    files = source_files(root, cert_dir)
+    files = source_files(root, cert_dir, **options)
+    signatures = {name: external_signature(path) for name, path in external.items()}
 
     fd, temporary = tempfile.mkstemp(
         prefix=".garminsupla-backup-",
@@ -255,9 +267,9 @@ def create_backup(
                         | getattr(os, "O_NONBLOCK", 0)
                     )
 
-                    source_fd = os.open(
-                        source,
-                        flags,
+                    source_fd = (
+                        open_external(source) if name in external
+                        else os.open(source, flags)
                     )
 
                     with os.fdopen(
@@ -276,11 +288,16 @@ def create_backup(
                                 + name
                             )
 
+                        if name in external and external_signature(source, before) != signatures[name]:
+                            raise ValueError("Isolated source changed before archive")
+
                         private = (
                             name in {
                                 ".env",
                                 "data/config.json",
                                 "data/admin.json",
+                                "admin-data/admin.json",
+                                "secrets/watch.env",
                                 "data/pairing.json",
                                 "certs/private.key",
                             }
@@ -349,7 +366,7 @@ def create_backup(
                         })
 
                 manifest = {
-                    "format": "garminsupla-files/v1",
+                    "format": "garminsupla-files/v2" if external else "garminsupla-files/v1",
                     "created_utc": datetime.now(
                         timezone.utc
                     ).isoformat(),
@@ -384,6 +401,16 @@ def create_backup(
             os.fsync(
                 destination.fileno()
             )
+
+        if external:
+            if external_sources(root, cert_dir, admin_dir, watch_env) != external:
+                raise ValueError("Isolated layout changed during archive")
+            if any(external_signature(path) != signatures[name] for name, path in external.items()):
+                raise ValueError("Isolated source changed during archive")
+            if check_offline:
+                check_services_stopped(root)
+            from scripts.verify_file_backup import verify_archive
+            verify_archive(Path(temporary))
 
         # Atomic publication, without overwriting
         # an existing destination.
@@ -438,6 +465,8 @@ def main():
         ),
     )
 
+    parser.add_argument("--admin-dir", type=Path)
+    parser.add_argument("--watch-env", type=Path)
     args = parser.parse_args()
 
     if not args.confirm_stopped:
@@ -453,6 +482,8 @@ def main():
             args.root,
             args.cert_dir,
             args.output,
+            admin_dir=args.admin_dir,
+            watch_env=args.watch_env,
         )
     except (
         OSError,

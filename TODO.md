@@ -320,7 +320,7 @@
 - [X] Enable and verify administrator login rate limiting.
   - Share the failure budget across password, TOTP and recovery-code verification.
   - Require an explicitly trusted proxy before accepting forwarded client IPs.
-  - Verify HTTP `429` and `Retry-After` through production HTTPS and NPM.
+  - Verify HTTP `429` and `Retry-After` through the tested dashboard HTTPS and NPM.
   - Verify spoofed `X-Real-IP` does not bypass the limit from the tested LAN source.
   - Keep the rate limiter scoped per client IP and per application process.
   - Document activation, verification, limitations and rollback in `docs/ADMIN_LOGIN_RATE_LIMIT.md`.
@@ -340,7 +340,31 @@
   - Scope: test dashboard NPM host only; not the Watch API or direct upstream.
   - Remaining: test state-changing workflows and complete the broader security audit.
 
-- [X] Restrict direct LAN access to the production administrator dashboard on port `8009`.
+- [X] Vendor dashboard frontend assets and register canonical font MIME types.
+  - Bootstrap, Bootstrap Icons and bundled Popper are pinned locally; licenses,
+    source maps and integrity manifest retained.
+  - DEV removed obsolete jsDelivr CSP allowances after vendoring; CSS inline
+    attributes remain a compatibility exception. No remote-font allowance added.
+  - Audited 0.5.5 regression: 527/527 historical tests passed; the beta
+    candidate must pass its own fresh regression.
+
+- [X] Integrate the audited 0.5.5 source changes into the main branch.
+  - Preserve the seven audit commits, administrator storage isolation, OAuth
+    context and watch-token safeguards, and restricted Docker copy roots.
+  - Historical archive removed from the current tree, not erased from Git history.
+  - DEV runtime hardening and active-volume backup/restore were accepted
+    separately; source integration does not install environment-specific changes.
+
+- [ ] Qualify the combined `0.6.0-beta.1` release candidate.
+  - Run fresh full regression and relevant isolated security/runtime checks.
+  - Review outstanding audit findings, state-changing workflows and
+    Connect IQ defense in depth; do not infer closure from source integration.
+  - Qualify certificate renewal/replacement and portable operational deployment
+    arrangements; retain verified rollback and backup evidence.
+  - Keep release, tag and production deployment pending separate approval.
+
+
+- [X] Restrict direct LAN access to the DEV administrator dashboard on port `8009`.
   - Permit the dedicated NPM host to reach the dashboard upstream.
   - Reject other inbound LAN connections to the dashboard upstream using Docker `DOCKER-USER` and conntrack.
   - Install an idempotent systemd firewall service and a minutely watchdog timer.
