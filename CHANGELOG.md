@@ -10,6 +10,88 @@ This project follows conventions based on Keep a Changelog.
 
 ---
 
+## [0.6.0-beta.1] - Pending release
+
+### Added
+- Added administrator login rate limiting with a shared failure
+  budget for password, TOTP and recovery-code authentication.
+- Added trusted reverse-proxy configuration and validation for
+  administrator login client IP resolution.
+- Added dashboard setup support for SUPLA OAuth credentials,
+  configurable callback URI and default OAuth scope.
+- Added deployment initialization and preflight helpers.
+- Added offline file and Caddy volume backup, verification,
+  isolated restore and paired backup-set tooling, including
+  versioned file backup support for separate administrator data.
+- Added installation, Watch API HTTPS, dashboard firewall,
+  login rate limiting and HTTP security-header documentation.
+
+### Improved
+- Hardened administrator authentication and persistent settings;
+  isolated administrator storage from the Watch service role.
+- Hardened watch pairing endpoints and removed legacy code.
+- Separated the public Watch API from the dashboard application.
+- Bound OAuth operations and callbacks to their intended
+  authorization context and protected watch credentials during
+  settings updates and reauthorization.
+- Improved SUPLA setup, OAuth and pairing workflows.
+- Served pinned Bootstrap 5.3.7 and Bootstrap Icons 1.13.1
+  locally, with Popper 2.11.8 in the Bootstrap bundle; included
+  licenses, original source maps and an asset hash manifest.
+- Restricted Dockerfile copy roots and excluded private
+  build-context inputs. Removed the historical archive from the
+  current source tree; this does not rewrite repository history.
+- Preserved the two Connect IQ line-ending normalizations from
+  the audit; no watch functionality or version change.
+
+### Fixed
+- Restored dashboard rendering with Starlette 1.x.
+- Prevented watch configuration payloads from being logged.
+- Improved Watch API startup dependency handling.
+- Preserved the sticky bit during isolated Caddy volume restore.
+- Registered canonical WOFF and WOFF2 font MIME types independently
+  of system MIME mappings, and added two regression tests.
+- Separated watch authentication errors from upstream SUPLA
+  authorization failures and improved OAuth refresh/settings-write
+  concurrency handling. Provider-refresh/local-persistence crash
+  windows and Connect IQ defense in depth remain separate concerns.
+
+### Test deployment security (historical DEV evidence)
+- The earlier test deployment verified administrator login rate
+  limiting, dashboard upstream access restrictions, HSTS with a
+  24-hour max-age, and enforced CSP through Nginx Proxy Manager.
+- After local frontend vendoring, the DEV dashboard proxy removed
+  obsolete jsDelivr allowances from script, stylesheet and font
+  directives. Inline style attributes remain a deliberate
+  compatibility exception.
+- The accepted DEV 0.5.5 runtime separately verified API role
+  isolation, non-root Caddy, resource limits, health checks and
+  fresh active-volume backup/isolated restore. These operational
+  configurations and certificate lifecycle procedures are not
+  automatically installed by this source release.
+
+### Release validation
+- Earlier isolated regression results (435 tests) and later
+  audited DEV 0.5.5 results (527/527 tests, including the two
+  font MIME regressions) are historical evidence, not fresh
+  results for the combined beta candidate.
+- DEV 0.5.5 passed installed-file, HTTP/MIME, local TLS and
+  operator functional checks of the accepted runtime; no
+  production readiness or complete security assurance is claimed.
+- Fresh full regression and relevant security/functional checks
+  of the actual combined beta candidate are required before
+  release approval. Certificate renewal/continuity, generic
+  operational integration and residual audit findings remain open.
+- The Starlette/httpx deprecation warning remains a separate
+  dependency-compatibility review.
+
+### Versioning
+- Backend/dashboard candidate version: `0.6.0-beta.1`.
+- Connect IQ application version remains `0.11.0`.
+- No release tag or deployment is implied by this pending entry.
+
+---
+
 ## [0.5.1] - 2026-10-03
 
 ### Improved
