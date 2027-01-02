@@ -31,7 +31,10 @@ class WatchActionService:
             None,
         )
 
-        if configured_watch is None:
+        if (
+            configured_watch is None
+            or configured_watch.items_revision != settings.supla.authorization_revision
+        ):
             return WatchActionResponse(
                 success=False,
                 message="Watch not found.",
@@ -41,7 +44,7 @@ class WatchActionService:
             (
                 item
                 for item in configured_watch.items
-                if item.id == item_id
+                if configured_watch.wire_id(item.id) == item_id
             ),
             None,
         )

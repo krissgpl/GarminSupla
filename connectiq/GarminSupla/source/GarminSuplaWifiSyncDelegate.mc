@@ -257,6 +257,8 @@ class GarminSuplaWifiSyncDelegate
 					+ action.toString()
 				);
 
+                // Consume before dispatch so an interrupted sync cannot replay it.
+                Application.Storage.deleteValue("wifi_sync_pending_action");
                 requestAction(
                     itemId.toString(),
                     action.toString()
@@ -363,13 +365,6 @@ class GarminSuplaWifiSyncDelegate
                 "WIFI SYNC action OK"
             );
 
-			// Usuwamy akcję przed odświeżeniem configu,
-			// żeby nigdy nie wykonać jej drugi raz,
-			// jeśli późniejszy GET config się nie powiedzie.
-            Application.Storage.deleteValue(
-                "wifi_sync_pending_action"
-            );
-
             Communications.notifySyncProgress(
                 50
             );
@@ -381,10 +376,6 @@ class GarminSuplaWifiSyncDelegate
 
         System.println(
             "WIFI SYNC action failed"
-        );
-
-        Application.Storage.deleteValue(
-            "wifi_sync_pending_action"
         );
 
        Communications.notifySyncComplete(

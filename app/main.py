@@ -2,6 +2,8 @@ import mimetypes
 
 from fastapi import Depends, FastAPI
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import JSONResponse
+from app.services.setup_service import MappingConflict
 from app.core.exception_handlers import register_exception_handlers
 
 from app.api.admin_auth import (
@@ -36,6 +38,15 @@ app = FastAPI(
 )
 
 register_exception_handlers(app)
+
+
+@app.exception_handler(MappingConflict)
+async def mapping_conflict(request, exc):
+    return JSONResponse(
+        status_code=409,
+        content={"message": "SUPLA authorization changed. Reload and select items again."},
+    )
+
 
 app.mount(
     "/static",

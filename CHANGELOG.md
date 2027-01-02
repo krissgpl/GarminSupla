@@ -10,6 +10,27 @@ This project follows conventions based on Keep a Changelog.
 
 ---
 
+## [0.6.0-beta.2] - Pending release
+
+### Added
+- Bound watch assignments to the SUPLA authorization revision and
+  checked that revision when saving or copying items.
+- Added per-process request limits for authenticated watch routes and
+  regression tests for throttling, stale assignments and authorization changes.
+
+### Changed
+- Connect IQ 0.11.1 checks an authentication failure before clearing
+  credentials and pauses requests after HTTP 429. Commands are not
+  automatically retried. Interrupted Wi-Fi delivery can lose a queued command.
+- Devices with an application memory limit below 192 KiB use a black
+  background. The manifest retains all 68 targets.
+
+### Upgrade
+- Review existing assignments before upgrading. Reload dashboard tabs
+  and review assignments again after SUPLA reauthorization. See README.
+
+---
+
 ## [0.6.0-beta.1] - Pending release
 
 ### Added

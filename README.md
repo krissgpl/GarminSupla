@@ -14,11 +14,28 @@ GarminSupla is a bridge between Garmin Connect IQ devices and the SUPLA REST API
 
 🚧 In development
 
-The backend/dashboard version `0.6.0-beta.1` is a pending
-release candidate incorporating the audited 0.5.5 source.
-Connect IQ remains at `0.11.0`. The accepted DEV deployment
-and its historical tests are not a production release or proof
-that this combined candidate has passed fresh validation.
+Backend and dashboard `0.6.0-beta.2` and Connect IQ `0.11.1` are
+release candidates. The backend passed DEV acceptance. All 68 manifest
+targets compiled with Connect IQ SDK 9.2.0. Simulator coverage is limited
+to selected models.
+
+## Upgrading from beta.1
+
+Back up the current state and verify recovery before upgrading. Compare
+existing watch assignments with the connected SUPLA account, including
+scene and sensor IDs. Legacy assignments use authorization revision zero.
+A token refresh preserves assignments. A new authorization can hide
+previous assignments even for the same account. Reload dashboard tabs,
+reselect the intended items and save to replace old assignments.
+External clients saving or copying items must supply the current
+`authorization_revision`. Before downgrading, reconcile mappings against
+the active account because beta.1 ignores this binding.
+
+Watch limits use rolling 60-second windows per process. Each protected
+route allows 1200 pre-authentication attempts across clients. Per watch,
+`me` and `metadata` allow 30 requests each, `config` and `action` 60 each.
+Workers do not share counters. A restart resets them. Respect HTTP 429
+and `Retry-After`. Check the device state before repeating an action.
 
 Dashboard frontend libraries are served locally. Deployment-specific
 reverse-proxy, TLS, role isolation, resource-limit and backup/restore

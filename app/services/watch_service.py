@@ -174,7 +174,7 @@ class WatchService:
                 None,
             )
 
-            if source is None:
+            if source is None or source.items_revision != settings.supla.authorization_revision:
                 return None
 
         token = secrets.token_urlsafe(
@@ -182,6 +182,7 @@ class WatchService:
         )
 
         watch = WatchDevice(
+            items_revision=settings.supla.authorization_revision,
             id=str(
                 uuid.uuid4()
             ),
