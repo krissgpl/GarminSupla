@@ -2,6 +2,7 @@ from typing import Literal
 
 from pydantic import (
     BaseModel,
+    Field,
     field_validator,
     model_validator,
 )
@@ -87,6 +88,7 @@ class WatchApplicationLanguageUpdate(BaseModel):
 
 
 class WatchItemsCopyRequest(BaseModel):
+    authorization_revision: int = Field(ge=0, strict=True)
     source_watch_id: str
 
 
@@ -152,6 +154,7 @@ class WatchItemUpdate(BaseModel):
         return self
 
 class WatchItemsUpdateRequest(BaseModel):
+    authorization_revision: int = Field(ge=0, strict=True)
     items: list[WatchItemUpdate]
 
     @model_validator(mode="after")

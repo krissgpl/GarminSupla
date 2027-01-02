@@ -118,6 +118,13 @@ def get_watch_config(
             detail="Watch no longer registered.",
         )
 
+    if configured_watch.items_revision != settings.supla.authorization_revision:
+        return WatchConfig(
+            configured=False,
+            application_language=configured_watch.application_language,
+            items=[],
+        )
+
     enabled_items = [
         item
         for item in sorted(
@@ -142,7 +149,7 @@ def get_watch_config(
 
         items.append(
             WatchItemConfig(
-                id=item.id,
+                id=configured_watch.wire_id(item.id),
                 type=item.type,
                 name=item.name,
                 icon=item.icon,

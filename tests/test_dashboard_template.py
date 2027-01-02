@@ -23,6 +23,9 @@ class DashboardTemplateTests(unittest.TestCase):
             language = "en"
 
         class FakeSettings:
+            from app.models.settings import SuplaSettings
+            supla = SuplaSettings()
+            watches = []
             ui = FakeUI()
 
         with (

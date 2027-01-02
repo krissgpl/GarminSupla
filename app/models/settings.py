@@ -88,6 +88,15 @@ class SuplaSettings(BaseModel):
 
 
 class WatchDevice(BaseModel):
+    # Older stores have no binding. Trust only the original revision zero.
+    items_revision: int = Field(default=0, ge=0)
+
+    def wire_id(self, item_id: str) -> str:
+        # Cached requests from an earlier grant cannot target a reused ID.
+        if self.items_revision:
+            return f"r{self.items_revision}:{item_id}"
+        return item_id
+
     id: str
     name: str = "Garmin Watch"
 

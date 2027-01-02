@@ -65,6 +65,11 @@ async def dashboard(request: Request):
         name="dashboard.html",
         context={
             "title": page_title,
+            "authorization_revision": settings.supla.authorization_revision,
+            "mapping_review": any(
+                w.items and w.items_revision != settings.supla.authorization_revision
+                for w in settings.watches
+            ),
             "version": app_settings.app_version,
             "csrf_token": csrf_token,
             "language": language,

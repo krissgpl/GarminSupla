@@ -29,6 +29,19 @@
 {% endif %}
 
 {% block content %}
+    <div id="mapping-context" hidden data-revision="{{ authorization_revision }}"></div>
+    {% if mapping_review %}
+    <div class="alert alert-warning" role="alert">
+        {% if language == "pl" %}
+        Niektóre przypisania zegarków wymagają ponownego wyboru. Sprawdź konto SUPLA,
+        wybierz urządzenia i sceny ponownie, a następnie zapisz konfigurację zegarka.
+        Zapis zastąpi poprzednie przypisania.
+        {% else %}
+        Some watches need new mappings. Check the SUPLA account, select devices
+        and scenes again, then save to replace the previous assignments.
+        {% endif %}
+    </div>
+    {% endif %}
 
 <div class="card shadow-sm rounded-4 border-0">
     <div class="card-body p-4">

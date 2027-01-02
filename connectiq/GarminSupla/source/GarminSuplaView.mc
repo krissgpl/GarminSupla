@@ -1,6 +1,7 @@
 import Toybox.Application;
 import Toybox.Graphics;
 import Toybox.Lang;
+import Toybox.System;
 import Toybox.Timer;
 import Toybox.WatchUi;
 
@@ -85,10 +86,16 @@ class GarminSuplaView extends WatchUi.View {
 
 		_statusTimer = new Timer.Timer();
 
-		_watchBackgroundBitmap =
-			Application.loadResource(
-				Rez.Drawables.WatchBackground
-			);
+        // A 240 px background cost about 57 KiB on the fenix 6S.
+        // Decide once, before allocating the bitmap. onUpdate clears to black.
+        if (System.getSystemStats().totalMemory >= 196608) {
+            _watchBackgroundBitmap = Application.loadResource(
+                Rez.Drawables.WatchBackground
+            );
+            System.println("GarminSupla background: bitmap");
+        } else {
+            System.println("GarminSupla background: black");
+        }
 
         _connectionStatusOnline =
             Application.loadResource(

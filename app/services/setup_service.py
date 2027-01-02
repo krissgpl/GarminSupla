@@ -16,6 +16,10 @@ from app.models.settings import (
 from app.stores.settings_store import SettingsStore
 
 
+class MappingConflict(Exception):
+    """The dashboard or source watch belongs to an earlier grant."""
+
+
 class SetupService:
     """Business logic for the setup wizard."""
 
@@ -447,6 +451,9 @@ class SetupService:
         if watch is None:
             return None
 
+        if watch.items_revision != settings.supla.authorization_revision:
+            return []
+
         return sorted(
             watch.items,
             key=lambda item: item.order,
@@ -456,10 +463,14 @@ class SetupService:
         self,
         items: list[WatchItem],
         watch_id: str,
+        *,
+        authorization_revision: int,
     ) -> list[WatchItem] | None:
         """Replace one Garmin watch item configuration."""
 
         settings = self._store.load()
+        if authorization_revision != settings.supla.authorization_revision:
+            raise MappingConflict()
 
         watch = self._find_watch(
             settings,
@@ -474,6 +485,7 @@ class SetupService:
             key=lambda item: item.order,
         )
 
+        watch.items_revision = authorization_revision
         watch.items = sorted_items
 
         self._store.save(
@@ -486,10 +498,14 @@ class SetupService:
         self,
         source_watch_id: str,
         target_watch_id: str,
+        *,
+        authorization_revision: int,
     ) -> list[WatchItem] | None:
         """Copy watch items between existing Garmin watches."""
 
         settings = self._store.load()
+        if authorization_revision != settings.supla.authorization_revision:
+            raise MappingConflict()
 
         source_watch = self._find_watch(
             settings,
@@ -507,6 +523,9 @@ class SetupService:
         ):
             return None
 
+        if source_watch.items_revision != authorization_revision:
+            raise MappingConflict()
+        target_watch.items_revision = authorization_revision
         copied_items = [
             item.model_copy(
                 deep=True

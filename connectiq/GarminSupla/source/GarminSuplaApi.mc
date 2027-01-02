@@ -25,6 +25,39 @@ class GarminSuplaApi {
     private var _pollInProgress = false;
 
 	private var _configTimer;
+    private var _checkingToken = null;
+    private var _limitedAt = null;
+
+    function pauseMs() as Lang.Number {
+        // Cover the server's 60 s window and stagger simultaneous retries.
+        return 62000 + (System.getTimer() & 1023);
+    }
+
+    function delayMs() as Lang.Number {
+        if (_limitedAt == null) { return 0; }
+        var elapsed = System.getTimer() - _limitedAt;
+        if (elapsed < 0 || elapsed >= 62000) {
+            _limitedAt = null;
+            return 0;
+        }
+        return 62000 - elapsed;
+    }
+
+    // One verification at a time. Never replay a command.
+    function confirmRejection() as Void {
+        if (_checkingToken != null) { return; }
+        var t = Application.Storage.getValue("watch_token");
+        if (!(t instanceof Lang.String)) { return; }
+        stopConfigPolling();
+        _checkingToken = t;
+        verifyWatch(t);
+    }
+
+    function throttle() as Void {
+        _limitedAt = System.getTimer();
+        _configTimer.stop();
+        _configTimer.start(method(:retryVerifyWatch), pauseMs(), false);
+    }
 	private var _configInProgress = false;
 	private var _ignoreNextConfigResponse = false;
 	private var _wifiRefreshStartedAt = null;
@@ -547,17 +580,16 @@ function reloadServerUrl() as Void {
 			+ responseCode
 		);
 
-		if (responseCode == 401) {
+		if (responseCode == 429) {
+            throttle();
 
-			System.println(
-				"Watch token rejected while sending metadata"
-			);
+            return;
+        }
 
-			clearCredentials();
-			startPairing();
-
-			return;
-		}
+        if (responseCode == 401) {
+            confirmRejection();
+            return;
+        }
 
 		if (responseCode != 200) {
 			System.println(
@@ -605,6 +637,12 @@ function reloadServerUrl() as Void {
 	}
 
 	function verifyWatch(token as Lang.String) as Void {
+        if (delayMs() > 0) {
+            _checkingToken = null;
+            _configTimer.stop();
+            _configTimer.start(method(:retryVerifyWatch), pauseMs(), false);
+            return;
+        }
 
 		var url =
 			_baseUrl + "/watch/me";
@@ -630,11 +668,16 @@ function reloadServerUrl() as Void {
 			url,
 			{},
 			options,
-			method(:onVerifyWatchResponse)
+			(_checkingToken == null ? method(:onVerifyWatchResponse) : method(:onConfirmResponse))
 		);
 	}
 
 	function loadConfig() as Void {
+        if (_checkingToken != null) { return; }
+        if (delayMs() > 0) {
+            scheduleNextConfigRefresh();
+            return;
+        }
 
 		 if (_configInProgress) {
 			return;
@@ -783,19 +826,16 @@ function reloadServerUrl() as Void {
 			return;
 		}
 
-		if (responseCode == 401) {
+		if (responseCode == 429) {
+            throttle();
 
-			System.println(
-				"Watch token rejected while loading config"
-			);
+            return;
+        }
 
-			stopConfigPolling();
-
-			clearCredentials();
-			startPairing();
-
-			return;
-		}
+        if (responseCode == 401) {
+            confirmRejection();
+            return;
+        }
 
 		System.println(
 			"Unable to load watch config"
@@ -831,6 +871,8 @@ function reloadServerUrl() as Void {
 	}
 
 	function clearCredentials() as Void {
+        Application.Storage.deleteValue("wifi_sync_config");
+        Application.Storage.deleteValue("wifi_sync_pending_action");
 
 		Application.Storage.deleteValue(
 			"watch_id"
@@ -955,7 +997,32 @@ function reloadServerUrl() as Void {
 		);
 	}
 
-	function onVerifyWatchResponse(
+	function onConfirmResponse(code as Lang.Number, data as WebResponseData) as Void {
+        var checked = _checkingToken;
+        _checkingToken = null;
+        if (!(checked instanceof Lang.String)
+            || !checked.equals(Application.Storage.getValue("watch_token"))) {
+            return;
+        }
+        if (code == 401 && data instanceof Lang.Dictionary
+            && data["detail"] instanceof Lang.String
+            && data["detail"].equals("Invalid watch token.")) {
+            clearCredentials();
+            startPairing();
+            return;
+        }
+        if (code == 429) {
+            throttle();
+            return;
+        }
+        if (code == 200) {
+            scheduleNextConfigRefresh();
+        } else {
+            scheduleVerifyRetry();
+        }
+    }
+
+    function onVerifyWatchResponse(
 		responseCode as Lang.Number,
 		data as WebResponseData
 	) as Void {
@@ -976,18 +1043,16 @@ function reloadServerUrl() as Void {
 			return;
 		}
 
-		if (responseCode == 401) {
+		if (responseCode == 429) {
+            throttle();
 
-			System.println(
-				"Stored watch credentials invalid"
-			);
+            return;
+        }
 
-			clearCredentials();
-
-			startPairing();
-
-			return;
-		}
+        if (responseCode == 401) {
+            confirmRejection();
+            return;
+        }
 
 		System.println(
 			"Watch verification failed"
@@ -1066,6 +1131,12 @@ function reloadServerUrl() as Void {
             + responseCode
         );
 
+
+        if (responseCode == 429) {
+            _pollTimer.stop();
+            _pollTimer.start(method(:startPairing), pauseMs(), false);
+            return;
+        }
 
         if (
             responseCode == 200
@@ -1215,7 +1286,13 @@ function reloadServerUrl() as Void {
 		);
 
 
-		if (responseCode == 404) {
+		if (responseCode == 429) {
+            _pollTimer.stop();
+            _pollTimer.start(method(:pollPairing), pauseMs(), false);
+            return;
+        }
+
+        if (responseCode == 404) {
 
 			System.println(
 				"Pairing session expired before consume; requesting new code"
@@ -1292,7 +1369,13 @@ function reloadServerUrl() as Void {
 			+ data
 		);
 
-		if (responseCode == 404) {
+		if (responseCode == 429) {
+            _pollTimer.stop();
+            _pollTimer.start(method(:pollPairing), pauseMs(), false);
+            return;
+        }
+
+        if (responseCode == 404) {
 
 			System.println(
 				"Pairing session expired; requesting new code"
@@ -1364,6 +1447,11 @@ function reloadServerUrl() as Void {
         itemId as Lang.String,
         action as Lang.String
     ) as Void {
+
+        if (delayMs() > 0 || _checkingToken != null) {
+            _view.setError();
+            return;
+        }
 
         var token =
             Application.Storage.getValue(
@@ -1511,14 +1599,14 @@ function reloadServerUrl() as Void {
             }
         }
 
+        if (responseCode == 429) {
+            throttle();
+            _view.setError();
+            return;
+        }
+
         if (responseCode == 401) {
-            System.println(
-                "Watch token rejected while executing action"
-            );
-
-            clearCredentials();
-            startPairing();
-
+            confirmRejection();
             return;
         }
 

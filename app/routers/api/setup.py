@@ -209,6 +209,7 @@ def update_watch_items_by_id(
     saved_items = setup_service.save_watch_items(
         items,
         watch_id=watch_id,
+        authorization_revision=request.authorization_revision,
     )
 
     if saved_items is None:
@@ -235,6 +236,7 @@ def copy_watch_items_by_id(
     items = setup_service.copy_watch_items(
         source_watch_id=request.source_watch_id,
         target_watch_id=watch_id,
+        authorization_revision=request.authorization_revision,
     )
 
     if items is None:

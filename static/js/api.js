@@ -185,6 +185,7 @@ export async function updateWatchItemsById(
         {
             method: "PUT",
             body: JSON.stringify({
+                authorization_revision: Number(document.getElementById("mapping-context").dataset.revision),
                 items: items,
             }),
         },
@@ -202,6 +203,7 @@ export async function copyWatchItemsById(
         {
             method: "POST",
             body: JSON.stringify({
+                authorization_revision: Number(document.getElementById("mapping-context").dataset.revision),
                 source_watch_id: sourceWatchId,
             }),
         },
